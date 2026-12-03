@@ -113,6 +113,7 @@ def load_accounts():
 
 
 def format_bytes(size):
+    """将字节转换为易读的格式"""
     if not size: return "0 MB"
     power = 1024
     n = 0
@@ -130,7 +131,8 @@ class IkuuuCookieSigner:
         self.user_url = f"{self.base_url}/user"
         self.check_url = f"{self.base_url}/user/checkin"
         self.index = index
-        
+        self.email = self._extract_email_from_cookie()
+
         self.session = requests.Session()
         self.session.trust_env = True
         self.session.headers.update({
@@ -151,21 +153,31 @@ class IkuuuCookieSigner:
         return "未知账号"
 
     def fetch_user_traffic(self):
-        """通过 API 精准获取流量数据"""
+        """通过 API 精准获取流量数据（取代爬网页）"""
         traffic_info = {"used": "0 MB", "total": "0 MB"}
-        try:
-            info_url = f"{self.base_url}/api/v1/user/info"
-            resp = self.session.get(info_url, timeout=15)
-            if resp.status_code == 200:
-                data = resp.json()
-                if "data" in data:
-                    user_data = data["data"]
-                    used_bytes = user_data.get("upload", 0) + user_data.get("download", 0)
-                    total_bytes = user_data.get("transfer_enable", 0)
-                    traffic_info["used"] = format_bytes(used_bytes)
-                    traffic_info["total"] = format_bytes(total_bytes)
-        except Exception as e:
-            print(f"获取流量信息失败: {e}")
+        # 尝试多个常见的用户信息 API 路径
+        api_paths = ["/api/v1/user/info", "/api/user/info", "/user/info"]
+        
+        for path in api_paths:
+            try:
+                info_url = f"{self.base_url}{path}"
+                # 加上 X-Requested-With 头，告诉服务器我们要返回 JSON 而不是 HTML
+                headers = {'X-Requested-With': 'XMLHttpRequest'}
+                resp = self.session.get(info_url, headers=headers, timeout=10)
+                
+                if resp.status_code == 200:
+                    data = resp.json()
+                    if "data" in data:
+                        user_data = data["data"]
+                        used_bytes = user_data.get("upload", 0) + user_data.get("download", 0)
+                        total_bytes = user_data.get("transfer_enable", 0)
+                        traffic_info["used"] = format_bytes(used_bytes)
+                        traffic_info["total"] = format_bytes(total_bytes)
+                        return traffic_info # 成功获取到，直接返回
+            except Exception:
+                continue # 如果失败，尝试下一个路径
+                
+        print("  ⚠️ 获取真实流量接口失败，容量显示为 0")
         return traffic_info
 
     def extract_reward(self, msg):
@@ -182,12 +194,11 @@ class IkuuuCookieSigner:
         return None
 
     def execute(self):
-        # 1. 准备时间与账号信息
+        # 1. 准备时间
         start_time_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         start_timestamp = time.time()
-        masked_email = self._extract_email_from_cookie()
         
-        print(f"[{self.index:02d}] 账号： {masked_email} 开始执行（Cookie登录）")
+        print(f"[{self.index:02d}] 账号： {self.email} 开始执行（Cookie登录）")
 
         # 2. 签到请求
         post_headers = {
@@ -195,18 +206,17 @@ class IkuuuCookieSigner:
             'content-type': 'application/x-www-form-urlencoded; charset=UTF-8',
             'accept': 'application/json, text/plain, */*'
         }
-        
+
         check_status = "失败"
         is_success = False
         reward_str = ""
-        
+
         try:
             resp = self.session.post(url=self.check_url, headers=post_headers, timeout=15)
             if resp.status_code == 200:
                 try:
                     result = resp.json()
                     msg = result.get('msg', '')
-                    
                     if result.get('ret') == 1:
                         reward = self.extract_reward(msg)
                         if reward:
@@ -229,23 +239,22 @@ class IkuuuCookieSigner:
         except Exception as e:
             check_status = f"连接异常: {e}"
 
-        # 3. 计算耗时并获取最新流量
+        # 3. 获取最新流量
+        traffic = self.fetch_user_traffic()
         cost_time = round(time.time() - start_timestamp, 2)
         end_time_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-        
-        traffic = self.fetch_user_traffic()
-        
-        # 4. 拼装成详细格式
+
+        # 4. 拼装完美格式的消息
         if is_success:
             detail_msg = (
-                f"{start_time_str} 账号： {masked_email} 开始执行（Cookie登录）\n\n"
-                f"{end_time_str} 账号： {masked_email} 个人签到任务: {check_status}\n\n"
-                f"{end_time_str} 账号： {masked_email} 执行完毕,耗时 {cost_time} 秒\n\n"
-                f"{end_time_str} 账号： {masked_email} 个人容量： ⬆️ {traffic['used']}/{traffic['total']}"
+                f"{start_time_str} 账号： {self.email} 开始执行（Cookie登录）\n\n"
+                f"{end_time_str} 账号： {self.email} 个人签到任务: {check_status}\n\n"
+                f"{end_time_str} 账号： {self.email} 执行完毕,耗时 {cost_time} 秒\n\n"
+                f"{end_time_str} 账号： {self.email} 个人容量： ⬆️ {traffic['used']}/{traffic['total']}"
             )
-            print(f"  ✅ {check_status} | 剩余: {traffic['used']}/{traffic['total']}")
+            print(f"  ✅ {check_status} | 已用/总量: {traffic['used']}/{traffic['total']}")
         else:
-            detail_msg = f"{start_time_str} 账号： {masked_email} -> ❌ {check_status}"
+            detail_msg = f"{start_time_str} 账号： {self.email} -> ❌ {check_status}"
             print(f"  ❌ {check_status}")
 
         return is_success, detail_msg, reward_str
@@ -268,7 +277,6 @@ def main():
     print(f"🌐 站点地址: {base_url}")
     print(f"👥 共读取到 {len(accounts)} 个有效账号\n")
 
-    # 启动前随机延时
     start_delay_max = int(config.get("start_random_delay_max", 0))
     if start_delay_max > 0:
         delay = random.randint(5, start_delay_max)
@@ -280,7 +288,6 @@ def main():
     summary_lines = []
     total_rewards = []
 
-    # 账号遍历与休眠
     for index, acc in enumerate(accounts, start=1):
         if index > 1:
             delay = random.uniform(interval_min, interval_max)
@@ -293,7 +300,6 @@ def main():
             index=index
         )
         
-        # 获取详细结果
         is_success, detail_msg, reward_str = signer.execute()
 
         if is_success:
@@ -309,12 +315,11 @@ def main():
     summary_content = "\n\n".join(summary_lines)
     
     if hadsend:
-        # 根据获得的奖励动态生成标题
+        # 智能判断推送标题
         if success_count == 0:
             final_title = "❌ ikuuu 签到失败"
         elif success_count == total_count:
             if total_rewards:
-                # 如果有多个账号获得了不同奖励，合并显示
                 reward_text = " + ".join(total_rewards)
                 final_title = f"☁️ 签到成功！{reward_text}"
             else:
