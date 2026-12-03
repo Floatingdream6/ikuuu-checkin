@@ -166,37 +166,34 @@ class IkuuuCookieSigner:
         return "未知邮箱"
 
     def fetch_user_traffic(self):
-        """精准提取个人中心的剩余流量与今日已用流量"""
-        traffic_info = {}
+        """通过 API 精准获取流量数据"""
+        traffic_info = {"used": "0 MB", "total": "0 MB"}
         try:
-            resp = self.session.get(self.user_url, timeout=15)
+            info_url = f"{self.base_url}/api/v1/user/info"
+            resp = self.session.get(info_url, timeout=15)
             if resp.status_code == 200:
-                html = resp.text
+                data = resp.json()
+                if "data" in data:
+                    user_data = data["data"]
+                    # 计算已用 = 上传 + 下载
+                    used_bytes = user_data.get("upload", 0) + user_data.get("download", 0)
+                    total_bytes = user_data.get("transfer_enable", 0)
+                    
+                    def format_bytes(size):
+                        if size == 0: return "0 MB"
+                        power = 1024
+                        n = 0
+                        dict_label = {0: "B", 1: "KB", 2: "MB", 3: "GB", 4: "TB"}
+                        while size >= power and n < 4:
+                            size /= power
+                            n += 1
+                        return f"{size:.2f}{dict_label[n]}"
 
-                # 1. 匹配“剩余流量”后面的数字+单位 (支持 48.6 GB, 48.6GB)
-                patterns_rest = [
-                    r'剩余流量[\s\S]*?class=["\']counter["\']>([\d\.]+)\s*([KMGT]?B)',
-                    r'剩余流量[\s\S]*?(\d+(?:\.\d+)?\s*[KMGT]?B)',
-                    r'class=["\']card-body["\']>[\s\S]*?(\d+(?:\.\d+)?\s*[KMGT]?B)[\s\S]*?剩余流量'
-                ]
-                for p in patterns_rest:
-                    m = re.search(p, html, re.I)
-                    if m:
-                        traffic_info["rest"] = "".join(m.groups()).strip()
-                        break
-
-                # 2. 匹配“今日已用”
-                patterns_today = [
-                    r'今日已用[:：\s]*([\d\.]+\s*[KMGT]?B)',
-                    r'今日[已]?使用[\s\S]*?(\d+(?:\.\d+)?\s*[KMGT]?B)'
-                ]
-                for p in patterns_today:
-                    m = re.search(p, html, re.I)
-                    if m:
-                        traffic_info["today"] = m.group(1).strip()
-                        break
-        except Exception:
-            pass
+                    traffic_info["used"] = format_bytes(used_bytes)
+                    traffic_info["total"] = format_bytes(total_bytes)
+        except Exception as e:
+            print(f"获取流量信息失败: {e}")
+            
         return traffic_info
 
     def extract_reward(self, msg, result):
@@ -297,9 +294,10 @@ class IkuuuCookieSigner:
         return is_success, detail_msg
 
         # 2. 获取最新流量
+                # 2. 获取最新流量
         traffic = self.fetch_user_traffic()
-        rest_str = f" | 剩余: {traffic['rest']}" if "rest" in traffic else ""
-        today_str = f" (今日已用 {traffic['today']})" if "today" in traffic else ""
+        # 拼装成类似 "个人容量： ⬆️ 28.00MB/30.40G"
+        capacity_str = f" 个人容量： ⬆️ {traffic['used']}/{traffic['total']}" if traffic['used'] != "0 MB" else ""
 
         # 3. 单行紧凑输出
         log_line = f"[{self.index:02d}] {self.email} -> {check_status}{rest_str}{today_str}"
@@ -355,13 +353,19 @@ def main():
         summary_lines.append(log_line)
 
     # 简明汇总
-    summary_header = f"==== 签到完成: 成功 {success_count}/{total_count} ===="
-    print(f"\n{summary_header}")
-    summary_content = "\n".join(summary_lines)
+    # 把原来的 summary_header 变成日志打印用，不再作为推送标题
+print(f"\n==== 签到完成：成功 {success_count}/{total_count} ====")
+        
+# 把你的容量字符串拼接到 summary_lines 列表里（确保是在最后一行追加）
+# 假设你的 summary_lines 是在循环里追加的，你在最后加一句：
+    summary_lines.append(f"{datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')} 账号： {masked_email}{capacity_str}")
+        
+    summary_content = "\n\n".join(summary_lines)
 
-    if hadsend:
-        notify_title = f"ikuuu签到 ({success_count}/{total_count})"
-        notify_user(notify_title, f"{summary_header}\n\n{summary_content}")
+if hadsend:
+     # 直接使用 notify_title 作为标题，如果没有就默认写一个
+    final_title = notify_title if 'notify_title' in locals() else "☁️ 签到执行完成"
+    notify_user(final_title, summary_content)
 
 
 if __name__ == "__main__":
