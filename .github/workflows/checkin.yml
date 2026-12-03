@@ -24,4 +24,6 @@ jobs:
       - name: Run Checkin Script
         env:
           IKUUU_ACCOUNTS: ${{ secrets.IKUUU_ACCOUNTS }}
+          IKUUU_BASE_URL: ${{ secrets.IKUUU_BASE_URL }}
+          SERVER_CHAN_KEY: ${{ secrets.SERVER_CHAN_KEY }}  # <-- 加上这一行
         run: python check.py
