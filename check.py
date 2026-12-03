@@ -355,12 +355,11 @@ def main():
     # 简明汇总
     # 把原来的 summary_header 变成日志打印用，不再作为推送标题
 print(f"\n==== 签到完成：成功 {success_count}/{total_count} ====")
-        
-# 把你的容量字符串拼接到 summary_lines 列表里（确保是在最后一行追加）
-# 假设你的 summary_lines 是在循环里追加的，你在最后加一句：
-    summary_lines.append(f"{datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')} 账号： {masked_email}{capacity_str}")
-        
-    summary_content = "\n\n".join(summary_lines)
+
+# 删掉前面的空格，顶格对齐
+summary_lines.append(f"{datetime.now().strftime('%Y-%m-%d %H:%M:%S')} 账号： {masked_email}{capacity_str}")
+
+summary_content = "\n\n".join(summary_lines)
 
 if hadsend:
      # 直接使用 notify_title 作为标题，如果没有就默认写一个
