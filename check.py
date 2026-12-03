@@ -15,6 +15,32 @@ import time
 from urllib.parse import unquote
 from datetime import datetime
 
+def mask_email_from_cookie(cookie_str):
+    # 从 cookie 中提取 email
+    try:
+        # 简单的正则或者字符串分割提取
+        parts = cookie_str.split('; ')
+        for part in parts:
+            if part.startswith('email='):
+                raw_email = part.split('=')[1]
+                # URL 解码 (%40 变 @)
+                email = urllib.parse.unquote(raw_email)
+                # 保留后 8 位进行脱敏
+                return f"****{email[-8:]}" if len(email) >= 8 else f"****{email[-4:]}"
+    except:
+        pass
+    return "未知账号"
+
+def format_bytes(size):
+    if not size: return "0 MB"
+    power = 1024
+    n = 0
+    power_labels = {0 : 'B', 1: 'KB', 2: 'MB', 3: 'GB', 4: 'TB'}
+    while size >= power:
+        size /= power
+        n += 1
+    return f"{size:.2f}{power_labels[n]}"
+
 # ---------------- 统一通知模块加载 ----------------
 hadsend = False
 send = None
@@ -187,24 +213,57 @@ class IkuuuCookieSigner:
         return None
 
     def execute(self):
-        # 1. 签到请求
+        # 1. 准备时间与账号信息
+        start_time_str = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        start_timestamp = time.time()
+        
+        # 从 cookie 里提取并脱敏邮箱
+        import urllib.parse
+        masked_email = "未知账号"
+        try:
+            for part in self.cookie.split('; '):
+                if part.startswith('email='):
+                    raw_email = part.split('=')[1]
+                    email = urllib.parse.unquote(raw_email)
+                    masked_email = f"****{email[-8:]}" if len(email) >= 8 else f"****{email[-4:]}"
+                    break
+        except Exception:
+            pass
+
+        print(f"账号： {masked_email} 开始执行（Cookie登录）")
+
+        # 2. 签到请求 (保留你原本的逻辑)
         post_headers = {
             'x-requested-with': 'XMLHttpRequest',
             'content-type': 'application/x-www-form-urlencoded; charset=UTF-8',
             'accept': 'application/json, text/plain, */*'
         }
-
+        
         check_status = "失败"
         is_success = False
-
+        used_str = "0 MB"
+        total_str = "0 MB"
+        
         try:
             resp = self.session.post(url=self.check_url, headers=post_headers, timeout=15)
             if resp.status_code == 200:
                 try:
                     result = resp.json()
                     msg = result.get('msg', '')
+                    
+                    # --- 尝试提取流量信息 (如果接口返回了的话) ---
+                    # 有些面板会在响应里带 data 字段，包含 u/d/transfer_enable
+                    data = result.get('data', {})
+                    if data:
+                        upload = data.get('u', 0)
+                        download = data.get('d', 0)
+                        total = data.get('transfer_enable', 0)
+                        if total > 0:
+                            used_str = format_bytes(upload + download)
+                            total_str = format_bytes(total)
+
                     if result.get('ret') == 1:
-                        reward = self.extract_reward(msg, result)
+                        reward = self.extract_reward(msg, result) if hasattr(self, 'extract_reward') else ""
                         check_status = f"成功 (+{reward})" if reward else "成功"
                         is_success = True
                     elif "已经签到" in msg or "already" in msg.lower() or result.get('ret') == 0:
@@ -218,6 +277,24 @@ class IkuuuCookieSigner:
                 check_status = f"HTTP {resp.status_code}"
         except Exception as e:
             check_status = f"连接异常: {e}"
+
+        # 3. 计算耗时并拼装详细格式
+        cost_time = round(time.time() - start_timestamp, 2)
+        end_time_str = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+        if is_success:
+            # 拼装成多行格式，如果没抓到容量，就显示默认的 0 MB
+            detail_msg = (
+                f"{start_time_str} 账号： {masked_email} 开始执行（Cookie登录）\n\n"
+                f"{end_time_str} 账号： {masked_email} 个人签到任务:{check_status}\n\n"
+                f"{end_time_str} 账号： {masked_email} 执行完毕,耗时 {cost_time} 秒\n\n"
+                f"{end_time_str} 账号： {masked_email} 个人容量： ⬆️ {used_str}/{total_str}"
+            )
+        else:
+            detail_msg = f"{start_time_str} 账号： {masked_email} -> ❌ {check_status}"
+
+        # 返回结果，给外层的 summary_lines 用
+        return is_success, detail_msg
 
         # 2. 获取最新流量
         traffic = self.fetch_user_traffic()
