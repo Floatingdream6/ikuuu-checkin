@@ -214,7 +214,7 @@ class IkuuuCookieSigner:
 
     def execute(self):
         # 1. 准备时间与账号信息
-        start_time_str = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        start_time_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         start_timestamp = time.time()
         
         # 从 cookie 里提取并脱敏邮箱
@@ -280,7 +280,7 @@ class IkuuuCookieSigner:
 
         # 3. 计算耗时并拼装详细格式
         cost_time = round(time.time() - start_timestamp, 2)
-        end_time_str = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        end_time_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
         if is_success:
             # 拼装成多行格式，如果没抓到容量，就显示默认的 0 MB
