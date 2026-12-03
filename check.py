@@ -47,7 +47,7 @@ def load_config():
     """读取全局配置"""
     config_path = os.path.join(get_base_dir(), "config.json")
     default_config = {
-        "base_url": os.getenv("IKUUU_BASE_URL", "https://ikuuu.top"),
+        "base_url": os.getenv("IKUUU_BASE_URL", "https://freedoorjhcxsz.com"),
         "interval_min": 2,
         "interval_max": 5
     }
