@@ -2,8 +2,7 @@ name: ikuuu Checkin
 
 on:
   schedule:
-    # 每天北京时间 21:00 定时执行 (对应 UTC 13:00)
-    - cron: '0 23 * * *'
+    - cron: 0 23 * * *
   workflow_dispatch: # 支持在 GitHub 网页手动点击按钮运行
 
 jobs:
