@@ -1,25 +1,27 @@
 import os
 import requests
 
-def send(title, content):
-    # 优先从环境变量读取 SERVER_CHAN_KEY，如果没有，尝试读取 SC_KEY
-    sckey = os.environ.get("SERVER_CHAN_KEY") or os.environ.get("SC_KEY")
-    
-    if not sckey:
-        print("⚠️ 未配置 Server酱 的 SendKey，跳过推送。")
+def send_showdoc_notification(title: str, content: str):
+    """
+    通过 ShowDoc 推送服务发送消息
+    :param title: 消息标题
+    :param content: 消息正文（支持 Markdown）
+    """
+    push_key = os.environ.get("SHOWDOC_PUSH_KEY")
+    if not push_key:
+        print("未设置 SHOWDOC_PUSH_KEY 环境变量，跳过 ShowDoc 推送。")
         return
 
-    url = f"https://sctapi.ftqq.com/{sckey}.send"
-    data = {
+    push_url = f"https://push.showdoc.com.cn/server/api/push/{push_key}"
+    params = {
         "title": title,
-        "desp": content
+        "content": content
     }
-    
+
     try:
-        res = requests.post(url, data=data, timeout=10)
-        if res.status_code == 200 and '"code":0' in res.text:
-            print("✅ Server酱 微信推送成功！")
-        else:
-            print(f"❌ Server酱 推送失败，返回内容: {res.text}")
+        # ShowDoc 推送支持 GET，使用 GET 请求兼容性更好
+        resp = requests.get(push_url, params=params, timeout=15)
+        resp.raise_for_status()
+        print("ShowDoc 推送成功。")
     except Exception as e:
-        print(f"❌ Server酱 推送发生异常: {e}")
+        print(f"ShowDoc 推送失败: {e}")
