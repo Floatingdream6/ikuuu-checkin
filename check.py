@@ -27,18 +27,34 @@ except ImportError:
 
 
 def notify_user(title, content):
+    # 1. 优先使用 ShowDoc 推送
+    push_key = os.environ.get("SHOWDOC_PUSH_KEY")
+    if push_key:
+        try:
+            print("🚀 正在通过 ShowDoc 发送通知...")
+            push_url = f"https://push.showdoc.com.cn/server/api/push/{push_key}"
+            resp = requests.get(push_url, params={"title": title, "content": content}, timeout=15)
+            resp.raise_for_status()
+            # ShowDoc 成功通常返回 error_code: 0
+            if resp.json().get("error_code") == 0:
+                print(f"✅ ShowDoc 推送成功: {title}")
+                return  # 推送成功直接结束，不再往下走
+            else:
+                print(f"❌ ShowDoc 推送失败，响应: {resp.text}")
+        except Exception as e:
+            print(f"❌ ShowDoc 推送异常: {e}")
+
+    # 2. 原有的 notify 模块（如果存在）
     if hadsend:
         try:
             send(title, content)
-            print(f"✅ 通知发送完成: {title}")
+            print(f"✅ 原有通知发送完成: {title}")
         except Exception as e:
-            print(f"❌ 通知发送失败: {e}")
-    else:
+            print(f"❌ 原有通知发送失败: {e}")
+    
+    # 3. 如果都没配置，直接打印在控制台
+    if not push_key and not hadsend:
         print(f"📢 {title}\n📄 {content}")
-
-
-def get_base_dir():
-    return os.path.dirname(os.path.abspath(__file__))
 
 
 def load_config():
@@ -129,7 +145,7 @@ class IkuuuCookieSigner:
 
     def fetch_user_traffic(self):
         """精准提取个人中心的流量（基于你原版代码优化）"""
-        traffic_info = {"used": "0 MB", "total": "0 MB"}
+        traffic_info = {"used": "0 MB", "total": "0 MB", "rest": "0 MB"}
         try:
             resp = self.session.get(self.user_url, timeout=15)
             if resp.status_code == 200:
