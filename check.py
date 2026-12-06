@@ -19,11 +19,11 @@ from datetime import datetime
 hadsend = False
 send = None
 try:
-from notify import send
-hadsend = True
-print("✅ 已加载notify.py通知模块")
+    from notify import send   # <--- 加上 4 个空格缩进
+    hadsend = True
+    print("✅ 已加载notify.py通知模块")
 except ImportError:
-print("⚠️  未加载通知模块，跳过通知功能")
+    print("⚠️  未加载通知模块，跳过通知功能")
 
 
 def notify_user(title, content):
