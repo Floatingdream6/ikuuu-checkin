@@ -25,3 +25,6 @@ def send_showdoc_notification(title: str, content: str):
         print("ShowDoc 推送成功。")
     except Exception as e:
         print(f"ShowDoc 推送失败: {e}")
+# ================= 关键的一行 =================
+# 为了适配 check.py 里的 from notify import send
+send = send_showdoc_notification 
