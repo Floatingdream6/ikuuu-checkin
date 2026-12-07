@@ -285,14 +285,15 @@ def main():
     
     if hadsend:
         if success_count == 0:
-            final_title = "❌ ikuuu 签到失败"
+            final_title = "❌ 极速云 签到失败"
         elif success_count == total_count:
             if total_rewards:
-                final_title = f"☁️ 签到成功！{' + '.join(total_rewards)}"
+                final_title = f"☁️ 极速云 签到成功！{' + '.join(total_rewards)}"
             else:
-                final_title = "☁️ 今日已全部签到"
+                final_title = "☁️ 极速云 今日已全部签到"
         else:
-            final_title = f"⚠️ ikuuu 签到完成 ({success_count}/{total_count})"
+            final_title = f"⚠️ 极速云 签到完成 ({success_count}/{total_count})"
+            
         notify_user(final_title, summary_content)
 
 if __name__ == "__main__":
